@@ -18,9 +18,6 @@ import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.math.ceil
 
-// A text style in one number: its size and line height in sp and its weight in hundreds, a
-// byte each. HeadlineMedium and BodySmall are the timeline heading's title and date line,
-// LabelLarge a button's label, MessageText a snackbar's and ChevronText the date sheet's arrows.
 internal const val HeadlineMedium = 22 shl 16 or (27 shl 8) or 6
 internal const val TitleMedium = 18 shl 16 or (24 shl 8) or 6
 internal const val BodyMedium = 14 shl 16 or (18 shl 8) or 4
@@ -38,7 +35,6 @@ internal fun Context.sp(value: Float): Float =
 
 private val Typefaces = arrayOfNulls<Typeface>(10)
 
-// The system sans serif at a weight; before Android 9 only regular and bold exist.
 internal fun typeface(weight: Int): Typeface = Typefaces[weight / 100] ?: (
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         Typeface.create(Typeface.create("sans-serif", Typeface.NORMAL), weight, false)
@@ -47,7 +43,6 @@ internal fun typeface(weight: Int): Typeface = Typefaces[weight / 100] ?: (
     }
     ).also { Typefaces[weight / 100] = it }
 
-// Its colour is set by whoever draws with it.
 internal fun Context.textPaint(size: Float, weight: Int): TextPaint =
     TextPaint(Paint.ANTI_ALIAS_FLAG).also {
         it.density = resources.displayMetrics.density
@@ -56,9 +51,14 @@ internal fun Context.textPaint(size: Float, weight: Int): TextPaint =
         it.hinting = Paint.HINTING_ON
     }
 
+internal fun Context.persianBlockPaint(size: Float, weight: Int): TextPaint {
+    return textPaint(size, weight).apply {
+        typeface = Typeface.create("sans-serif", if (weight >= 600) Typeface.BOLD else Typeface.NORMAL)
+    }
+}
+
 internal fun Context.textPaint(style: Int): TextPaint = textPaint((style ushr 16).toFloat(), (style and 0xFF) * 100)
 
-// Every line exactly the line height tall, the text centred in it.
 private class CentredLineHeight(private val lineHeight: Float) : LineHeightSpan {
     private var ascent = Int.MIN_VALUE
     private var descent = 0
@@ -74,8 +74,6 @@ private class CentredLineHeight(private val lineHeight: Float) : LineHeightSpan 
             val target = ceil(this.lineHeight).toInt()
             descent = metrics.descent + ceil((target - natural) * 0.5f).toInt()
             ascent = descent - target
-            // A line shorter than the font would cut its glyphs, so the block grows by the
-            // difference instead.
             above = (ascent - metrics.ascent).coerceAtLeast(0)
             below = if (metrics.descent > descent) maxOf(above, metrics.descent - descent) else 0
         }
@@ -84,7 +82,6 @@ private class CentredLineHeight(private val lineHeight: Float) : LineHeightSpan 
     }
 }
 
-// Laid-out text and where it draws within its own box.
 internal class TextBlock(private val layout: StaticLayout, private val top: Int, val width: Int, val height: Int, val maxLines: Int) {
     private val clipped = layout.height + top > height
 
@@ -101,8 +98,6 @@ internal class TextBlock(private val layout: StaticLayout, private val top: Int,
 
 internal const val Unbounded = 1 shl 24
 
-// Text as wide as it needs up to maxWidth (or exactly maxWidth when fill is set), cut to
-// complete lines that fit maxHeight, with an ellipsis where asked. Zero height if none fit.
 internal fun textBlock(
     text: String,
     paint: TextPaint,
@@ -113,7 +108,6 @@ internal fun textBlock(
     maxHeight: Int = Unbounded,
     fill: Boolean = false,
     centred: Boolean = false,
-    // A word too long for its line is divided at a syllable, with a hyphen.
     hyphenate: Boolean = false
 ): TextBlock {
     val span = if (lineHeight > 0f && text.isNotEmpty()) CentredLineHeight(lineHeight) else null
@@ -128,7 +122,6 @@ internal fun textBlock(
             .setIncludePad(false)
             .setMaxLines(lines)
             .setEllipsize(if (ellipsis) TextUtils.TruncateAt.END else null)
-            // BREAK_STRATEGY_SIMPLE is the platform builder's default.
             .setHyphenationFrequency(if (hyphenate) Layout.HYPHENATION_FREQUENCY_NORMAL else Layout.HYPHENATION_FREQUENCY_NONE)
             .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) setUseLineSpacingFromFallbacks(true) }
             .build()
@@ -149,8 +142,6 @@ internal fun textBlock(
     return TextBlock(layout, above, width, if (height <= maxHeight) height else 0, limit)
 }
 
-// Text in one style. It is as large as its text unless the parent says otherwise, and
-// places the text within any extra room by its gravity.
 internal class Label(
     context: Context,
     style: Int,
@@ -159,8 +150,6 @@ internal class Label(
     private val ellipsis: Boolean = false,
     private val gravity: Int = Gravity.TOP or Gravity.START,
     private val centred: Boolean = false,
-    // Whether every line is the style's line height tall, the text centred in it, or the
-    // text keeps its font's own height.
     lineBox: Boolean = false
 ) : View(context) {
     private val paint = context.textPaint(style)
