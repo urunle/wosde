@@ -19,6 +19,7 @@ import com.privateplanner.domain.PlannerBlock
 import com.privateplanner.domain.TimeFormatter
 import com.privateplanner.domain.TimeSnapper
 import com.privateplanner.domain.blockBackgroundArgb
+import com.privateplanner.domain.getPastelTrio
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -27,8 +28,6 @@ import kotlin.math.min
 private const val DurationVisibleMinWidthDp = 112f
 private const val DurationMaxReserveFraction = 0.34f
 
-// One ink per palette in both views. The wash is lighter by day and deeper at night,
-// keeping every time colour above normal-text contrast without flipping a tile's ink.
 internal fun compositedTileBackground(background: Int, palette: PlannerPalette, active: Boolean): Int =
     compositeOver(withAlpha(background, if (palette.LightBackground) {
         if (active) 0.70f else 0.86f
@@ -44,13 +43,9 @@ internal fun durationReserveDp(
     fontScale: Float
 ): Float {
     if (tileWidthDp < DurationVisibleMinWidthDp) return 0f
-    // Seven characters cover every duration up to 24h, at the largest label size.
-    // The same bounded column survives hour boundaries and changes of tile style.
     return min(tileWidthDp * DurationMaxReserveFraction, 7 * 14f * fontScale * 0.58f + 12f)
 }
 
-// How far a long tile's title slides down to stay just below the heading's fade. Lengths in
-// dp except where named px.
 internal fun titleFollowOffsetPx(
     density: Float,
     scrollPx: Int,
@@ -64,18 +59,14 @@ internal fun titleFollowOffsetPx(
     return Math.round((desiredTitleTop - 8f * density).coerceAtLeast(0f).coerceAtMost(maxOffset))
 }
 
-// Tiles draw one at a time on the main thread, each setting what it needs, so they share one paint.
 internal val TilePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 private val TextPaints = LongSparseArray<TextPaint>()
 
-// Tiles share a text paint per size and weight; each sets its ink as it draws.
 internal fun Context.tilePaint(size: Float, weight: Int): TextPaint {
     val key = (sp(size) * 64f).toLong() * 1000 + weight
     return TextPaints[key] ?: textPaint(size, weight).also { TextPaints.put(key, it) }
 }
 
-// What a block offers accessibility services beyond a tap. A service names a custom action
-// by its id alone, and these lie where an app's own ids do, apart from every platform action.
 internal const val RenameAction = 0x7f000001
 internal const val DeleteAction = 0x7f000002
 internal const val EarlierAction = 0x7f000003
@@ -84,7 +75,6 @@ internal const val ShortenAction = 0x7f000005
 internal const val LengthenAction = 0x7f000006
 internal const val PreviousDayAction = 0x7f000007
 internal const val NextDayAction = 0x7f000008
-// Between the day and the week, for a service that cannot pinch.
 internal const val WeekAction = 0x7f000009
 
 private const val Idle = 0
@@ -93,8 +83,6 @@ private const val Moving = 2
 private const val Resizing = 3
 private const val Done = 4
 
-// One block: the touch target, at least 48dp tall, with the visual tile drawn inside it.
-// A tap opens its actions, a hold moves it, and its lower handle or centre lane resizes it.
 internal class TimeBlockView(
     context: Context,
     private val host: TimelineHost,
@@ -110,10 +98,8 @@ internal class TimeBlockView(
     var columns = columns
         private set
 
-    // Set while the day's visible tiles are synchronised, then cleared in one pass.
     var retained = false
 
-    // Where it is held, or has been carried with the other lifted blocks.
     private val displayedStartMinutes: Int
         get() = when {
             phase == Moving -> lastSnapped
@@ -121,14 +107,11 @@ internal class TimeBlockView(
             else -> block.startMinutes
         }
 
-    // Held, and not yet taken anywhere: another block held now is lifted with it.
     val heldStill: Boolean get() = phase == Moving && !hasDraggedAfterHold
 
     val displayedDurationMinutes: Int
         get() = if (phase == Resizing) lastSnapped else block.durationMinutes
 
-    // The visual tile within the touch target: its width and height in dp, which choose
-    // the text, and its place in pixels.
     private var tileWidth = 0f
     private var visualHeight = 0f
     private var visualOffsetPx = 0
@@ -175,13 +158,10 @@ internal class TimeBlockView(
 
     fun paletteChanged() = invalidate()
 
-    // A carried tile changes only its time label. Compact tiles have no time label,
-    // so their recorded drawing can simply travel with the translation.
     fun carried() {
         if (meta != null) invalidate()
     }
 
-    // Only a long tile's pinned title follows the scroll.
     private var followOffset = 0
 
     fun scrolled() {
@@ -207,8 +187,6 @@ internal class TimeBlockView(
         invalidate()
     }
 
-    // Geometry alone does not change what a screen reader says. In particular, the
-    // first placement and every resize must not format the same description twice.
     private fun describe() {
         contentDescription = "${block.title}, " +
             "${TimeFormatter.range(block.startMinutes, displayedDurationMinutes, " to ")}, " +
@@ -227,16 +205,18 @@ internal class TimeBlockView(
             val start = px(if (height < 32f) 9f else 10f)
             val text = textBlock(
                 block.title,
-                context.tilePaint(if (height < 32f) 10f else 11f, 500),
+                context.persianBlockPaint(if (height < 32f) 10f else 11f, 500),
                 context.sp(if (height < 32f) 11f else 13f),
                 width - start - endPadding,
-                maxLines = 1,
-                ellipsis = true,
-                maxHeight = visualHeightPx,
-                fill = true
+                maxLines = 100,
+                ellipsis = false,
+                maxHeight = Int.MAX_VALUE,
+                fill = false
             )
             title = text
             titleX = start
+            val neededPx = text.height + px(8f)
+            if (visualHeightPx < neededPx) visualHeightPx = neededPx
             titleY = Math.round((visualHeightPx - text.height) / 2f)
             meta = null
         } else {
@@ -245,23 +225,23 @@ internal class TimeBlockView(
             val top = px(if (small) 5f else 8f)
             val columnWidth = width - start - endPadding
             val columnHeight = visualHeightPx - top - px(8f)
-            // Reserve the actual time line before giving the title the remaining height.
             meta = timeText(columnWidth, columnHeight)
-            val titleHeight = max(columnHeight - meta!!.height, 0)
             val titleLine = context.sp(if (small) 14f else 18f)
             val text = textBlock(
                 block.title,
-                context.tilePaint(if (small) 12f else 14f, 600),
+                context.persianBlockPaint(if (small) 12f else 14f, 600),
                 titleLine,
                 columnWidth,
-                maxLines = max(titleHeight / ceil(titleLine).toInt(), 1),
-                ellipsis = true,
-                maxHeight = titleHeight
+                maxLines = 100,
+                ellipsis = false,
+                maxHeight = Int.MAX_VALUE
             )
             title = text
             titleX = start
             titleY = top
             metaY = top + text.height
+            val neededPx = metaY + (meta?.height ?: 0) + px(12f)
+            if (visualHeightPx < neededPx) visualHeightPx = neededPx
         }
         duration = if (reservePx > 0) {
             val size = when {
@@ -273,8 +253,6 @@ internal class TimeBlockView(
             val durationText = TimeFormatter.duration(displayedDurationMinutes)
             val paint = context.tilePaint(size, if (height >= 64f) 700 else 600)
             val textWidth = ceil(paint.measureText(durationText)).toInt()
-            // A readout either fits completely or leaves its column empty. Reclaiming
-            // that space would make the title jump again when the readout reappears.
             if (textWidth <= reservePx - px(12f)) textBlock(
                 durationText,
                 paint,
@@ -307,25 +285,27 @@ internal class TimeBlockView(
         )
     }
 
-    // In one pass and in this order: fill, text, resize handle, border. The border is a
-    // whole-pixel stroke inset by half its width, with correspondingly smaller corners.
     override fun onDraw(canvas: Canvas) {
         if (contentStale) layOutContent()
-        // Moving changes only the time label. Keep the title and duration layouts.
         if (metaStart != displayedStartMinutes) meta = meta?.let { timeText(it.width, it.height) }
-        // Only a block lifted to be moved changes its look, for as long as it is lifted. One
-        // whose edge is held stays as it is, and its handle darkens.
         val active = phase == Moving || day.isLifted(block.id)
-        val background = blockBackgroundArgb(block.startMinutes, columns.columnIndex)
         val ink = tileInkFor(host.palette)
         val w = width.toFloat()
         val h = visualHeightPx.toFloat()
         canvas.save()
         canvas.translate(0f, visualOffsetPx.toFloat())
         val radius = min((if (displayedDurationMinutes <= QuickResizeMaxDurationMinutes) 13f else 16f) * density, min(w, h) / 2f)
+        
+        val trio = getPastelTrio(block.startMinutes)
         TilePaint.style = Paint.Style.FILL
-        TilePaint.color = compositedTileBackground(background, host.palette, active)
+        TilePaint.shader = android.graphics.LinearGradient(
+            0f, 0f, w, h,
+            trio,
+            floatArrayOf(0.0f, 0.5f, 1.0f),
+            android.graphics.Shader.TileMode.CLAMP
+        )
         canvas.drawRoundRect(0f, 0f, w, h, radius, radius, TilePaint)
+        TilePaint.shader = null
 
         val follow = titleOffset()
         followOffset = follow
@@ -351,8 +331,6 @@ internal class TimeBlockView(
         canvas.restore()
     }
 
-    // --- Gestures -------------------------------------------------------------------
-
     private var phase = Idle
     private var initial = block
     private var downYInVisual = 0f
@@ -377,7 +355,6 @@ internal class TimeBlockView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> begin(event)
-            // A second finger abandons whatever was under way, saving nothing.
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> finish(cancelled = true)
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.rawX - lastRawX
@@ -401,7 +378,6 @@ internal class TimeBlockView(
             }
             MotionEvent.ACTION_UP -> if (phase == Pending) {
                 finish(cancelled = true)
-                // With blocks lifted a tap lifts another or puts one down.
                 if (day.manyFingers) Unit else if (day.hasLifted) day.toggle(block.id) else host.onBlockTap(block.id)
             } else {
                 finish(cancelled = false)
@@ -418,8 +394,6 @@ internal class TimeBlockView(
         preHoldX = 0f
         preHoldY = 0f
         val heightPx = initial.durationMinutes / 60f * hourPx
-        // A stroke that follows a scroll at once goes on scrolling, wherever it lands, and
-        // one on a lifted block carries it.
         startsLifted = day.isLifted(block.id)
         startsInResizeZone = !startsLifted &&
             SystemClock.uptimeMillis() - host.lastScrollMillis >= ScrollOwnsTouchMillis && TimelineGeometry.isInResizeZone(
@@ -446,15 +420,10 @@ internal class TimeBlockView(
         holdStillThresholdSquared = holdStill * holdStill
         quickResizeDragThreshold = max(touchSlop, QuickResizeDragThreshold * density)
         phase = Pending
-        // A drag down the resize lane, or up or down on a lifted block, is this block's, not
-        // the scrolling day's.
         if (startsInResizeZone || startsLifted) parent.requestDisallowInterceptTouchEvent(true)
         postDelayed(this, BlockMoveHoldMillis)
     }
 
-    // Before the hold: a vertical drag in the resize lane resizes at once, and one on a
-    // lifted block carries it and the others at once, since they have been lifted already;
-    // any other movement past the tolerance leaves the gesture to scrolling or the day swipe.
     private fun waited(dx: Float, dy: Float) {
         preHoldX += dx
         preHoldY += dy
@@ -468,22 +437,17 @@ internal class TimeBlockView(
         }
     }
 
-    // The hold has lasted: the tile is its own timer for it.
     override fun run() {
         if (phase != Pending) return
         if (preHoldX * preHoldX + preHoldY * preHoldY > holdStillThresholdSquared) return finish(cancelled = true)
         if (day.activeBlockId != 0L) {
-            // Another block is held already: the two are lifted together, to stay so when
-            // both are let go.
             finish(cancelled = true)
             if (day.liftWith(block.id)) host.haptic(HapticFeedbackConstants.LONG_PRESS)
             return
         }
         parent.requestDisallowInterceptTouchEvent(true)
-        // The long buzz says a block has been lifted, and a held edge lifts nothing.
         if (startsOnResizeHandle) return startResize()
         host.haptic(HapticFeedbackConstants.LONG_PRESS)
-        // Held while others are lifted, it is carried with them.
         if (day.hasLifted) day.lift(block.id)
         startMove()
     }
@@ -520,17 +484,12 @@ internal class TimeBlockView(
         autoScroll = EdgeAutoScroll(host, density, this, ResizeScrollSpeed)
     }
 
-    // What the edge scrolling asks of the gesture: where the finger is in the viewport,
-    // whether it may scroll yet (not until the finger has travelled: an edge or a block
-    // held still near the screen's edge stays where it is), and to follow the day once it
-    // has scrolled.
     override val pointerViewportY: Float get() = initialPointerViewportY + totalDy
 
     override val scrollsAtEdges: Boolean get() = hasDraggedAfterHold
 
     override fun edgeScrolled() = if (phase == Moving) moveTo() else resizeTo()
 
-    // Every snapped step ticks unless the spot is unusable; only a savable one may be dropped on.
     private fun ticks(placement: MovePlacement): Boolean {
         if (placement != MovePlacement.Invalid) host.haptic(HapticFeedbackConstants.TEXT_HANDLE_MOVE)
         return placement == MovePlacement.Savable
@@ -549,7 +508,6 @@ internal class TimeBlockView(
         lastSnapped = snapped
         invalidate()
         if (together) {
-            // The others go where this one goes, and there is room for all of them or for none.
             day.carry(snapped - initial.startMinutes)
             if (host.canShift(day.lifted, snapped - initial.startMinutes)) {
                 host.haptic(HapticFeedbackConstants.TEXT_HANDLE_MOVE)
@@ -582,8 +540,6 @@ internal class TimeBlockView(
         autoScroll?.stop()
         autoScroll = null
         if (was == Moving && day.isLifted(block.id)) {
-            // Put down together where they were carried to, and no longer lifted; let go
-            // where they were, they stay lifted.
             day.carry(0)
             if (!cancelled && lastSavable != initial.startMinutes) {
                 host.onBlocksShift(day.lifted, lastSavable - initial.startMinutes)
@@ -607,8 +563,6 @@ internal class TimeBlockView(
         cancelGesture()
         super.onDetachedFromWindow()
     }
-
-    // --- Accessibility --------------------------------------------------------------
 
     private fun moveBy(deltaMinutes: Int): Boolean {
         val target = TimeSnapper.clampStart(block.startMinutes + deltaMinutes, block.durationMinutes)
