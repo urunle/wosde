@@ -24,6 +24,9 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import com.privateplanner.domain.cleanTitle
+import com.privateplanner.domain.locationTag
+import com.privateplanner.domain.bagTag
 
 private const val DurationVisibleMinWidthDp = 112f
 private const val DurationMaxReserveFraction = 0.34f
@@ -310,9 +313,25 @@ internal class TimeBlockView(
         val follow = titleOffset()
         followOffset = follow
         title?.draw(canvas, titleX.toFloat(), (titleY + follow).toFloat(), ink)
+
+        // کدهای جدید ADHD برای نمایش لوکیشن و کیف وسایل
+        val loc = block.locationTag()
+        val bag = block.bagTag()
+        var badgeY = (titleY + follow + (title?.height ?: 0) + px(4f)).toFloat()
+
+        if (loc != null && visualHeightPx > px(45f)) {
+            val locPaint = context.tilePaint(11f, 500).apply { color = ink }
+            canvas.drawText("📍 $loc", titleX.toFloat(), badgeY + px(10f), locPaint)
+            badgeY += px(16f)
+        }
+
+        if (bag != null && visualHeightPx > px(60f)) {
+            val bagPaint = context.tilePaint(11f, 500).apply { color = ink }
+            canvas.drawText("🎒 $bag", titleX.toFloat(), badgeY + px(10f), bagPaint)
+        }
+
         meta?.draw(canvas, titleX.toFloat(), (metaY + follow).toFloat(), ink)
         duration?.draw(canvas, durationX.toFloat(), durationY.toFloat(), ink)
-
         val handleWidth = ResizeHandleWidth * density
         val handleHeight = ResizeHandleHeight * density
         val handleLeft = (w - handleWidth) / 2f
