@@ -115,9 +115,18 @@ internal class InputSheet(
     private val button = PlannerButton(context, colours.Sheet, 24f, pillHeight = 48f)
     private val error = Label(context, BodyMedium, colours.Delete)
     private val keyboard = context.getSystemService(InputMethodManager::class.java)
+private val locInput = TitleInput(ContextThemeWrapper(context, theme))
+    private val bagInput = TitleInput(ContextThemeWrapper(context, theme))
 
-    val text: String get() = input.text.toString()
-
+    val text: String get() {
+        val main = input.text.toString().trim()
+        val loc = locInput.text.toString().trim()
+        val bag = bagInput.text.toString().trim()
+        val sb = StringBuilder(main)
+        if (loc.isNotEmpty()) sb.append(" 📍 ").append(loc)
+        if (bag.isNotEmpty()) sb.append(" 🎒 ").append(bag)
+        return sb.toString()
+    }
     init {
         setPadding(context.px(14f), context.px(10f), context.px(14f), context.px(16f))
         input.apply {
@@ -166,6 +175,26 @@ internal class InputSheet(
         label.text = buttonLabel
         button.pill.addView(label)
         button.setOnClickListener { submit() }
+        locInput.apply {
+            background = null
+            typeface = Typeface.DEFAULT
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, context.sp(13f))
+            setTextColor(colours.PrimaryText)
+            setHintTextColor(if (colours.LightBackground) PlaceholderOnLight else PlaceholderOnDark)
+            hint = "📍 لوکیشن / کجا؟"
+            setPadding(context.px(16f), context.px(6f), context.px(16f), context.px(6f))
+        }
+
+        bagInput.apply {
+            background = null
+            typeface = Typeface.DEFAULT
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, context.sp(13f))
+            setTextColor(colours.PrimaryText)
+            setHintTextColor(if (colours.LightBackground) PlaceholderOnLight else PlaceholderOnDark)
+            hint = "🎒 کیف / وسایل همراه؟"
+            setPadding(context.px(16f), context.px(6f), context.px(16f), context.px(6f))
+        }
+
         addView(
             Flow(context, centred = true).apply {
                 addView(input, weighted())
@@ -173,10 +202,17 @@ internal class InputSheet(
             },
             Cell(MATCH_PARENT)
         )
+        addView(locInput, Cell(MATCH_PARENT))
+        addView(bagInput, Cell(MATCH_PARENT))
+
         error.setPadding(context.px(16f), context.px(2f), context.px(8f), 0)
         error.visibility = GONE
         addView(error)
-        input.setText(title)
+
+        // تفکیک در صورت ویرایش
+        input.setText(title.substringBefore("📍").substringBefore("🎒").trim())
+        if ("📍" in title) locInput.setText(title.substringAfter("📍").substringBefore("🎒").trim())
+        if ("🎒" in title) bagInput.setText(title.substringAfter("🎒").trim())
         submittable(!title.isBlankTitle())
     }
 
