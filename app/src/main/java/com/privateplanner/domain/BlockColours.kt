@@ -1,5 +1,7 @@
 package com.privateplanner.domain
 
+import kotlin.math.roundToInt
+
 private const val ColoursPerPeriod = 3
 private val BlockColours = intArrayOf(
     0x6F7772, 0x64717A, 0x7B7068,
@@ -15,4 +17,34 @@ internal fun blockBackgroundArgb(startMinutes: Int, variant: Int): Int {
     val hour = (startMinutes / TimeSnapper.MinutesPerHour).coerceAtLeast(0).coerceAtMost(23)
     val period = (hour / 3 - 1).coerceAtLeast(0)
     return BlockColours[period * ColoursPerPeriod + variant.mod(ColoursPerPeriod)] or 0xFF000000.toInt()
+}
+
+internal fun getPastelTrio(startMinutes: Int): IntArray {
+    val hue = ((startMinutes.mod(1440)) / 1440f) * 360f
+
+    fun hslToArgb(h: Float, s: Float, l: Float): Int {
+        val q = if (l < 0.5f) l * (1f + s) else l + s - l * s
+        val p = 2f * l - q
+        fun hueToRgb(tInput: Float): Float {
+            var t = tInput
+            if (t < 0f) t += 1f
+            if (t > 1f) t -= 1f
+            return when {
+                t < 1f / 6f -> p + (q - p) * 6f * t
+                t < 1f / 2f -> q
+                t < 2f / 3f -> p + (q - p) * (2f / 3f - t) * 6f
+                else -> p
+            }
+        }
+        val r = (hueToRgb(h / 360f + 1f / 3f) * 255f).roundToInt().coerceIn(0, 255)
+        val g = (hueToRgb(h / 360f) * 255f).roundToInt().coerceIn(0, 255)
+        val b = (hueToRgb(h / 360f - 1f / 3f) * 255f).roundToInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
+    val color1 = hslToArgb(hue, 0.45f, 0.85f)
+    val color2 = hslToArgb((hue + 35f).mod(360f), 0.40f, 0.82f)
+    val color3 = hslToArgb((hue + 70f).mod(360f), 0.48f, 0.88f)
+
+    return intArrayOf(color1, color2, color3)
 }
