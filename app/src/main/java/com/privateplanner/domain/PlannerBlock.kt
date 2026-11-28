@@ -13,7 +13,12 @@ internal fun sameBlockTimes(before: List<PlannerBlock>?, after: List<PlannerBloc
     return true
 }
 
-const val MaxTitleLength = 120
+const val MaxTitleLength = 500
+
+// توابع کمکی برای استخراج عنوان، مکان و لوازم همراه
+fun PlannerBlock.cleanTitle(): String = title.substringBefore("📍").substringBefore("🎒").trim()
+fun PlannerBlock.locationTag(): String? = if ("📍" in title) title.substringAfter("📍").substringBefore("🎒").trim().takeIf { it.isNotEmpty() } else null
+fun PlannerBlock.bagTag(): String? = if ("🎒" in title) title.substringAfter("🎒").trim().takeIf { it.isNotEmpty() } else null
 
 // A title of nothing but spaces is no title.
 fun CharSequence?.isBlankTitle(): Boolean = this == null || all { it.isWhitespace() }
