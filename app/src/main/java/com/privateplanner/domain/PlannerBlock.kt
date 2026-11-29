@@ -14,7 +14,6 @@ internal fun sameBlockTimes(before: List<PlannerBlock>?, after: List<PlannerBloc
 
 const val MaxTitleLength = 500
 
-// وضعیت قفل محافظ برای جلوگیری از درگ و ویرایش ناخواسته
 var isTimelineLocked: Boolean = false
 
 fun PlannerBlock.cleanTitle(): String = title.substringBefore("📍").substringBefore("🎒").trim()
