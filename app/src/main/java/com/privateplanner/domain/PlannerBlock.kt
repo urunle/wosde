@@ -2,7 +2,6 @@ package com.privateplanner.domain
 
 import java.time.LocalDate
 
-// A title edit leaves every overlap column in place, in either view.
 internal fun sameBlockTimes(before: List<PlannerBlock>?, after: List<PlannerBlock>): Boolean {
     if (before == null || before.size != after.size) return false
     for (index in after.indices) {
@@ -15,12 +14,13 @@ internal fun sameBlockTimes(before: List<PlannerBlock>?, after: List<PlannerBloc
 
 const val MaxTitleLength = 500
 
-// توابع کمکی برای استخراج عنوان، مکان و لوازم همراه
+// وضعیت قفل محافظ برای جلوگیری از درگ و ویرایش ناخواسته
+var isTimelineLocked: Boolean = false
+
 fun PlannerBlock.cleanTitle(): String = title.substringBefore("📍").substringBefore("🎒").trim()
 fun PlannerBlock.locationTag(): String? = if ("📍" in title) title.substringAfter("📍").substringBefore("🎒").trim().takeIf { it.isNotEmpty() } else null
 fun PlannerBlock.bagTag(): String? = if ("🎒" in title) title.substringAfter("🎒").trim().takeIf { it.isNotEmpty() } else null
 
-// A title of nothing but spaces is no title.
 fun CharSequence?.isBlankTitle(): Boolean = this == null || all { it.isWhitespace() }
 
 data class PlannerBlock(
@@ -33,11 +33,9 @@ data class PlannerBlock(
     val endMinutes: Int
         get() = startMinutes + durationMinutes
 
-    // Short on purpose: the generated one would ship the name of every property.
     override fun toString() = "$id $title"
 }
 
-// Primitive comparisons: `compareBy` would box every key it compares.
 val PlannerBlockOrder = Comparator<PlannerBlock> { a, b ->
     if (a.startMinutes != b.startMinutes) a.startMinutes.compareTo(b.startMinutes) else a.id.compareTo(b.id)
 }
