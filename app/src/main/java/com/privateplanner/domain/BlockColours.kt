@@ -19,11 +19,12 @@ internal fun blockBackgroundArgb(startMinutes: Int, variant: Int): Int {
     return BlockColours[period * ColoursPerPeriod + variant.mod(ColoursPerPeriod)] or 0xFF000000.toInt()
 }
 
-// تولید ۳ طیف پاستیلی با تمایز بالا حتی برای تسک‌های نزدیک به هم در صبح
+// تولید ۳ رنگ پاستیلی پررنگ و کاملاً متمایز (با زاویه طلایی بین باکس‌های مجاور)
 internal fun getPastelTrio(startMinutes: Int, id: Long = 0L): IntArray {
-    val baseHue = ((startMinutes * 1.8f) + (id * 53f)).mod(360f)
+    val baseHue = ((id * 137.508f) + (startMinutes * 0.9f)).mod(360f)
 
     fun hslToArgb(h: Float, s: Float, l: Float): Int {
+        val hue = h.mod(360f)
         val q = if (l < 0.5f) l * (1f + s) else l + s - l * s
         val p = 2f * l - q
         fun hueToRgb(tInput: Float): Float {
@@ -37,15 +38,16 @@ internal fun getPastelTrio(startMinutes: Int, id: Long = 0L): IntArray {
                 else -> p
             }
         }
-        val r = (hueToRgb(h / 360f + 1f / 3f) * 255f).roundToInt().coerceIn(0, 255)
-        val g = (hueToRgb(h / 360f) * 255f).roundToInt().coerceIn(0, 255)
-        val b = (hueToRgb(h / 360f - 1f / 3f) * 255f).roundToInt().coerceIn(0, 255)
+        val r = (hueToRgb(hue / 360f + 1f / 3f) * 255f).roundToInt().coerceIn(0, 255)
+        val g = (hueToRgb(hue / 360f) * 255f).roundToInt().coerceIn(0, 255)
+        val b = (hueToRgb(hue / 360f - 1f / 3f) * 255f).roundToInt().coerceIn(0, 255)
         return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
     }
 
-    val c1 = hslToArgb(baseHue, 0.55f, 0.84f)
-    val c2 = hslToArgb((baseHue + 45f).mod(360f), 0.50f, 0.88f)
-    val c3 = hslToArgb((baseHue + 90f).mod(360f), 0.48f, 0.91f)
+    // پارت ۱ (عنوان)، پارت ۲ (لوکیشن)، پارت ۳ (لوازم) با اختلاف رنگ مشهود و ترکیب نرم
+    val c1 = hslToArgb(baseHue, 0.72f, 0.78f)
+    val c2 = hslToArgb(baseHue + 65f, 0.68f, 0.80f)
+    val c3 = hslToArgb(baseHue + 135f, 0.70f, 0.76f)
 
     return intArrayOf(c1, c2, c3)
 }
