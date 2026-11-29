@@ -200,7 +200,7 @@ internal class TimeBlockView(
         val endPadding = if (reservePx > 0) reservePx else px(8f)
         val start = px(12f)
         val top = px(8f)
-        val columnWidth = width - start - endPadding
+        val columnWidth = max(width - start - endPadding, px(20f))
 
         val clean = block.cleanTitle().ifEmpty { block.title }
         val loc = block.locationTag()
@@ -306,7 +306,7 @@ internal class TimeBlockView(
         if (metaStart != displayedStartMinutes) meta = meta?.let { timeText(it.width, it.height) }
         val active = phase == Moving || day.isLifted(block.id)
 
-        // رنگ متن زغالی تیره ثابت برای ایجاد کنتراست شفاف روی رنگ‌های پاستیلی در تم شب و روز
+        // متن همواره رنگ زغالی تیره و بسیار خوانا دارد تا روی زمینه‌های پاستیلی محو نشود
         val ink = 0xFF141414.toInt()
         val mutedInk = 0xFF3D3D3D.toInt()
 
@@ -316,8 +316,8 @@ internal class TimeBlockView(
         canvas.translate(0f, visualOffsetPx.toFloat())
         val radius = min((if (displayedDurationMinutes <= QuickResizeMaxDurationMinutes) 13f else 16f) * density, min(w, h) / 2f)
 
-        // ترکیب ۳ پارت پاستیلی محو و متغیر با زاویه زمان و شناسه
-        val trio = getPastelTrio(block.startMinutes, block.id)
+        // گرادیان سه‌رنگ پاستیلی تفکیک‌شده متناسب با دقیقه و شناسه
+        val trio = getPastelTrio(block.startMinutes)
         TilePaint.style = Paint.Style.FILL
         TilePaint.shader = android.graphics.LinearGradient(
             0f, 0f, 0f, h,
@@ -335,6 +335,12 @@ internal class TimeBlockView(
         bagBlock?.draw(canvas, titleX.toFloat(), (bagY + follow).toFloat(), ink)
         meta?.draw(canvas, titleX.toFloat(), (metaY + follow).toFloat(), mutedInk)
         duration?.draw(canvas, durationX.toFloat(), durationY.toFloat(), ink)
+
+        // نمایش آیکون قفل شیک در صورتی که تایم‌لاین قفل باشد
+        if (isTimelineLocked) {
+            val lockPaint = context.tilePaint(9f, 600).apply { color = mutedInk }
+            canvas.drawText("🔒", w - px(22f).toFloat(), px(14f).toFloat(), lockPaint)
+        }
 
         val handleWidth = ResizeHandleWidth * density
         val handleHeight = ResizeHandleHeight * density
