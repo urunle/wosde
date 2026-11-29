@@ -19,8 +19,10 @@ internal fun blockBackgroundArgb(startMinutes: Int, variant: Int): Int {
     return BlockColours[period * ColoursPerPeriod + variant.mod(ColoursPerPeriod)] or 0xFF000000.toInt()
 }
 
-internal fun getPastelTrio(startMinutes: Int): IntArray {
-    val hue = ((startMinutes.mod(1440)) / 1440f) * 360f
+// تولید ۳ طیف پاستیلی مجزا با کنتراست و تمایز بالا برای هر باکس
+internal fun getPastelTrio(startMinutes: Int, id: Long = 0L): IntArray {
+    // ایجاد تنوع رنگی بالا حتی برای تسک‌های نزدیک به هم
+    val baseHue = ((startMinutes * 1.8f) + (id * 53f)).mod(360f)
 
     fun hslToArgb(h: Float, s: Float, l: Float): Int {
         val q = if (l < 0.5f) l * (1f + s) else l + s - l * s
@@ -42,9 +44,12 @@ internal fun getPastelTrio(startMinutes: Int): IntArray {
         return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
     }
 
-    val color1 = hslToArgb(hue, 0.45f, 0.85f)
-    val color2 = hslToArgb((hue + 35f).mod(360f), 0.40f, 0.82f)
-    val color3 = hslToArgb((hue + 70f).mod(360f), 0.48f, 0.88f)
+    // پارت ۱ (عنوان): پاستیلی باطراوت
+    val c1 = hslToArgb(baseHue, 0.55f, 0.84f)
+    // پارت ۲ (لوکیشن): تغییر زاویه نرم و گرم‌تر
+    val c2 = hslToArgb((baseHue + 45f).mod(360f), 0.50f, 0.88f)
+    // پارت ۳ (کیف و وسایل): پاستیلی روشن‌تر در انتها
+    val c3 = hslToArgb((baseHue + 90f).mod(360f), 0.48f, 0.91f)
 
-    return intArrayOf(color1, color2, color3)
+    return intArrayOf(c1, c2, c3)
 }
