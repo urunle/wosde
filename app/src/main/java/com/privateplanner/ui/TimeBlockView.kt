@@ -25,8 +25,10 @@ import com.privateplanner.domain.bagTag
 import com.privateplanner.domain.isTimelineLocked
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 private const val DurationVisibleMinWidthDp = 112f
 private const val DurationMaxReserveFraction = 0.34f
@@ -126,6 +128,7 @@ internal class TimeBlockView(
     private var bagBlock: TextBlock? = null
     private var meta: TextBlock? = null
     private var metaStart = NoPreviewMinutes
+    private var metaScale = 1f
     private var duration: TextBlock? = null
 
     private var titleX = 0
@@ -208,73 +211,140 @@ internal class TimeBlockView(
         val height = visualHeight
         val reservePx = px(durationReserveDp(tileWidth, resources.configuration.fontScale))
         val endPadding = if (reservePx > 0) reservePx else px(8f)
-        val start = px(12f)
-        val top = px(8f)
+        val start = px(10f)
         val columnWidth = max(width - start - endPadding, px(20f))
 
         val clean = block.cleanTitle().ifEmpty { block.title }
         val loc = block.locationTag()
         val bag = block.bagTag()
 
-        val titleLine = context.sp(14f)
-        val titleText = textBlock(
-            clean,
-            context.persianBlockPaint(13.5f, 600),
-            titleLine,
-            columnWidth,
-            maxLines = 100,
-            ellipsis = false,
-            maxHeight = Int.MAX_VALUE
-        )
-        title = titleText
+        // کوچک کردن خودکار فونت و فاصله‌ها تا تمام متن‌ها داخل ارتفاع باکس جا بشوند و بریده نشوند
+        var scale = 1.0f
+        var builtTitle: TextBlock? = null
+        var builtLoc: TextBlock? = null
+        var builtBag: TextBlock? = null
+        var builtMeta: TextBlock? = null
+        var tY = 0
+        var lY = 0
+        var bY = 0
+        var mY = 0
+
+        val bottomHandleSpace = px(if (height < 36f) 4f else 8f)
+        val maxContentBottom = max(visualHeightPx - bottomHandleSpace, px(12f))
+
+        while (true) {
+            val topPad = max(px(2f), px(7f * scale))
+            val gap = max(px(1f), px(2.5f * scale))
+
+            val tSize = max(6.5f, 13.5f * scale)
+            val subSize = max(6.0f, 11.5f * scale)
+            val mSize = max(6.0f, 10.5f * scale)
+
+            val tBlock = textBlock(
+                clean,
+                context.persianBlockPaint(tSize, 600),
+                context.sp(tSize * 1.15f),
+                columnWidth,
+                maxLines = 100,
+                ellipsis = false,
+                maxHeight = Unbounded
+            )
+
+            var curY = topPad + tBlock.height
+            var lBlock: TextBlock? = null
+            var bBlock: TextBlock? = null
+
+            // اگر باکس خیلی کوچک باشد (مثل 10 دقیقه‌ای)، لوکیشن و کیف در یک خط فشرده کنار هم می‌نشینند
+            if (scale <= 0.62f && loc != null && bag != null) {
+                curY += gap
+                val combined = textBlock(
+                    "📍 $loc  🎒 $bag",
+                    context.persianBlockPaint(subSize, 500),
+                    context.sp(subSize * 1.15f),
+                    columnWidth,
+                    maxLines = 4,
+                    ellipsis = false,
+                    maxHeight = Unbounded
+                )
+                lBlock = combined
+                lY = curY
+                curY += combined.height
+            } else {
+                if (loc != null) {
+                    curY += gap
+                    lBlock = textBlock(
+                        "📍 $loc",
+                        context.persianBlockPaint(subSize, 500),
+                        context.sp(subSize * 1.15f),
+                        columnWidth,
+                        maxLines = 10,
+                        ellipsis = false,
+                        maxHeight = Unbounded
+                    )
+                    lY = curY
+                    curY += lBlock.height
+                }
+                if (bag != null) {
+                    curY += gap
+                    bBlock = textBlock(
+                        "🎒 $bag",
+                        context.persianBlockPaint(subSize, 500),
+                        context.sp(subSize * 1.15f),
+                        columnWidth,
+                        maxLines = 10,
+                        ellipsis = false,
+                        maxHeight = Unbounded
+                    )
+                    bY = curY
+                    curY += bBlock.height
+                }
+            }
+
+            // در باکس‌های خیلی باریک (10 دقیقه) اگر جا نبود زمان بازه نمایش داده نشود تا عنوان و تگ‌ها خوانا بمانند
+            val showMeta = !(height < 26f && (loc != null || bag != null))
+            var mBlock: TextBlock? = null
+            if (showMeta) {
+                curY += gap
+                mBlock = timeText(columnWidth, Unbounded, scale)
+                mY = curY
+                curY += mBlock.height
+            }
+
+            tY = topPad
+            builtTitle = tBlock
+            builtLoc = lBlock
+            builtBag = bBlock
+            builtMeta = mBlock
+
+            if (curY <= maxContentBottom || scale <= 0.46f) {
+                // اگر کل محتوا از ارتفاع باکس کوچکتر بود و باکس خیلی کوتاه بود، عمودی وسط‌چین شود
+                val spare = maxContentBottom - curY
+                if (height < 36f && spare > px(2f)) {
+                    val shift = spare / 2
+                    tY += shift
+                    lY += shift
+                    bY += shift
+                    mY += shift
+                }
+                break
+            }
+            scale -= 0.08f
+        }
+
+        title = builtTitle
+        locBlock = builtLoc
+        bagBlock = builtBag
+        meta = builtMeta
+        metaScale = scale
         titleX = start
-        titleY = top
-
-        var currentY = top + titleText.height + px(3f)
-
-        if (loc != null) {
-            val lBlock = textBlock(
-                "📍 $loc",
-                context.persianBlockPaint(11.5f, 500),
-                context.sp(13f),
-                columnWidth,
-                maxLines = 10,
-                ellipsis = false,
-                maxHeight = Int.MAX_VALUE
-            )
-            locBlock = lBlock
-            locY = currentY
-            currentY += lBlock.height + px(2f)
-        } else {
-            locBlock = null
-        }
-
-        if (bag != null) {
-            val bBlock = textBlock(
-                "🎒 $bag",
-                context.persianBlockPaint(11.5f, 500),
-                context.sp(13f),
-                columnWidth,
-                maxLines = 10,
-                ellipsis = false,
-                maxHeight = Int.MAX_VALUE
-            )
-            bagBlock = bBlock
-            bagY = currentY
-            currentY += bBlock.height + px(2f)
-        } else {
-            bagBlock = null
-        }
-
-        meta = timeText(columnWidth, Int.MAX_VALUE)
-        metaY = currentY
-
-        val totalNeeded = currentY + (meta?.height ?: 0) + px(10f)
-        if (visualHeightPx < totalNeeded) visualHeightPx = totalNeeded
+        titleY = tY
+        locY = lY
+        bagY = bY
+        metaY = mY
 
         duration = if (reservePx > 0) {
             val size = when {
-                height < 32f -> 11f
+                height < 32f -> 10.5f
                 height < 64f -> 12f
                 height < 128f -> 13f
                 else -> 14f
@@ -297,12 +367,13 @@ internal class TimeBlockView(
         } else null
     }
 
-    private fun timeText(width: Int, height: Int): TextBlock {
+    private fun timeText(width: Int, height: Int, scale: Float = metaScale): TextBlock {
         metaStart = displayedStartMinutes
+        val mSize = max(6.0f, 10.5f * scale)
         return textBlock(
             TimeFormatter.range(metaStart, displayedDurationMinutes),
-            context.tilePaint(10.5f, 400),
-            context.sp(13f),
+            context.tilePaint(mSize, 400),
+            context.sp(mSize * 1.2f),
             width,
             maxLines = 1,
             ellipsis = true,
@@ -313,11 +384,11 @@ internal class TimeBlockView(
 
     override fun onDraw(canvas: Canvas) {
         if (contentStale) layOutContent()
-        if (metaStart != displayedStartMinutes) meta = meta?.let { timeText(it.width, it.height) }
+        if (metaStart != displayedStartMinutes) meta = meta?.let { timeText(it.width, Unbounded, metaScale) }
         val active = phase == Moving || day.isLifted(block.id)
 
         val ink = 0xFF141414.toInt()
-        val mutedInk = 0xFF3D3D3D.toInt()
+        val mutedInk = 0xFF333333.toInt()
 
         val w = width.toFloat()
         val h = visualHeightPx.toFloat()
@@ -325,13 +396,26 @@ internal class TimeBlockView(
         canvas.translate(0f, visualOffsetPx.toFloat())
         val radius = min((if (displayedDurationMinutes <= QuickResizeMaxDurationMinutes) 13f else 16f) * density, min(w, h) / 2f)
 
+        // انیمیشن Flow نرم و زنده برای جریان ۳ رنگ پاستیلی درون هر باکس
+        val nowMs = SystemClock.uptimeMillis()
+        val cycle = ((nowMs + block.id * 1300L) % 6500L) / 6500.0
+        val angle = cycle * 2.0 * Math.PI
+        val flowY = (sin(angle) * h * 0.22).toFloat()
+        val flowX = (cos(angle) * w * 0.16).toFloat()
+
         val trio = getPastelTrio(block.startMinutes, block.id)
+
+        // ریست کامل قلم برای جلوگیری از بی‌رنگ شدن (رفع باگ شفافیت 20%)
+        TilePaint.reset()
+        TilePaint.isAntiAlias = true
         TilePaint.style = Paint.Style.FILL
+        TilePaint.alpha = 255
         TilePaint.shader = android.graphics.LinearGradient(
-            0f, 0f, 0f, h,
+            -flowX, -flowY,
+            w * 0.30f + flowX, h + flowY,
             trio,
             floatArrayOf(0.0f, 0.50f, 1.0f),
-            android.graphics.Shader.TileMode.CLAMP
+            android.graphics.Shader.TileMode.MIRROR
         )
         canvas.drawRoundRect(0f, 0f, w, h, radius, radius, TilePaint)
         TilePaint.shader = null
@@ -362,9 +446,12 @@ internal class TimeBlockView(
         val half = stroke / 2
         TilePaint.style = Paint.Style.STROKE
         TilePaint.strokeWidth = stroke
-        TilePaint.color = withAlpha(ink, 0.20f)
+        TilePaint.color = withAlpha(ink, 0.22f)
         canvas.drawRoundRect(half, half, w - half, h - half, max(radius - half, 0f), max(radius - half, 0f), TilePaint)
         canvas.restore()
+
+        // ادامه نرم انیمیشن Flow با مصرف بسیار پایین (~30 فریم)
+        if (isAttachedToWindow) postInvalidateDelayed(33L)
     }
 
     private var phase = Idle
