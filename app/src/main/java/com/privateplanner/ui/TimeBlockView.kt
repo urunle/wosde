@@ -18,28 +18,18 @@ import com.privateplanner.domain.MovePlacement
 import com.privateplanner.domain.PlannerBlock
 import com.privateplanner.domain.TimeFormatter
 import com.privateplanner.domain.TimeSnapper
-import com.privateplanner.domain.blockBackgroundArgb
 import com.privateplanner.domain.getPastelTrio
+import com.privateplanner.domain.cleanTitle
+import com.privateplanner.domain.locationTag
+import com.privateplanner.domain.bagTag
+import com.privateplanner.domain.isTimelineLocked
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
-import com.privateplanner.domain.cleanTitle
-import com.privateplanner.domain.locationTag
-import com.privateplanner.domain.bagTag
 
 private const val DurationVisibleMinWidthDp = 112f
 private const val DurationMaxReserveFraction = 0.34f
-
-internal fun compositedTileBackground(background: Int, palette: PlannerPalette, active: Boolean): Int =
-    compositeOver(withAlpha(background, if (palette.LightBackground) {
-        if (active) 0.70f else 0.86f
-    } else {
-        if (active) 0.55f else 0.65f
-    }), palette.Paper)
-
-internal fun tileInkFor(palette: PlannerPalette): Int =
-    if (palette.LightBackground) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
 
 internal fun durationReserveDp(
     tileWidthDp: Float,
@@ -122,11 +112,16 @@ internal class TimeBlockView(
 
     private var contentStale = true
     private var title: TextBlock? = null
+    private var locBlock: TextBlock? = null
+    private var bagBlock: TextBlock? = null
     private var meta: TextBlock? = null
     private var metaStart = NoPreviewMinutes
     private var duration: TextBlock? = null
+
     private var titleX = 0
     private var titleY = 0
+    private var locY = 0
+    private var bagY = 0
     private var metaY = 0
     private var durationX = 0
     private var durationY = 0
@@ -191,7 +186,7 @@ internal class TimeBlockView(
     }
 
     private fun describe() {
-        contentDescription = "${block.title}, " +
+        contentDescription = "${block.cleanTitle()}, " +
             "${TimeFormatter.range(block.startMinutes, displayedDurationMinutes, " to ")}, " +
             "${TimeFormatter.duration(displayedDurationMinutes)}. Actions: Rename, Delete."
     }
@@ -201,51 +196,72 @@ internal class TimeBlockView(
     private fun layOutContent() {
         contentStale = false
         val height = visualHeight
-        val compact = height < 48f
         val reservePx = px(durationReserveDp(tileWidth, resources.configuration.fontScale))
         val endPadding = if (reservePx > 0) reservePx else px(8f)
-        if (compact) {
-            val start = px(if (height < 32f) 9f else 10f)
-            val text = textBlock(
-                block.title,
-                context.persianBlockPaint(if (height < 32f) 10f else 11f, 500),
-                context.sp(if (height < 32f) 11f else 13f),
-                width - start - endPadding,
-                maxLines = 100,
-                ellipsis = false,
-                maxHeight = Int.MAX_VALUE,
-                fill = false
-            )
-            title = text
-            titleX = start
-            val neededPx = text.height + px(8f)
-            if (visualHeightPx < neededPx) visualHeightPx = neededPx
-            titleY = Math.round((visualHeightPx - text.height) / 2f)
-            meta = null
-        } else {
-            val small = height < 64f
-            val start = px(12f)
-            val top = px(if (small) 5f else 8f)
-            val columnWidth = width - start - endPadding
-            val columnHeight = visualHeightPx - top - px(8f)
-            meta = timeText(columnWidth, columnHeight)
-            val titleLine = context.sp(if (small) 14f else 18f)
-            val text = textBlock(
-                block.title,
-                context.persianBlockPaint(if (small) 12f else 14f, 600),
-                titleLine,
+        val start = px(12f)
+        val top = px(8f)
+        val columnWidth = width - start - endPadding
+
+        val clean = block.cleanTitle().ifEmpty { block.title }
+        val loc = block.locationTag()
+        val bag = block.bagTag()
+
+        val titleLine = context.sp(14f)
+        val titleText = textBlock(
+            clean,
+            context.persianBlockPaint(13.5f, 600),
+            titleLine,
+            columnWidth,
+            maxLines = 100,
+            ellipsis = false,
+            maxHeight = Int.MAX_VALUE
+        )
+        title = titleText
+        titleX = start
+        titleY = top
+
+        var currentY = top + titleText.height + px(3f)
+
+        if (loc != null) {
+            val lBlock = textBlock(
+                "📍 $loc",
+                context.persianBlockPaint(11.5f, 500),
+                context.sp(13f),
                 columnWidth,
-                maxLines = 100,
+                maxLines = 10,
                 ellipsis = false,
                 maxHeight = Int.MAX_VALUE
             )
-            title = text
-            titleX = start
-            titleY = top
-            metaY = top + text.height
-            val neededPx = metaY + (meta?.height ?: 0) + px(12f)
-            if (visualHeightPx < neededPx) visualHeightPx = neededPx
+            locBlock = lBlock
+            locY = currentY
+            currentY += lBlock.height + px(2f)
+        } else {
+            locBlock = null
         }
+
+        if (bag != null) {
+            val bBlock = textBlock(
+                "🎒 $bag",
+                context.persianBlockPaint(11.5f, 500),
+                context.sp(13f),
+                columnWidth,
+                maxLines = 10,
+                ellipsis = false,
+                maxHeight = Int.MAX_VALUE
+            )
+            bagBlock = bBlock
+            bagY = currentY
+            currentY += bBlock.height + px(2f)
+        } else {
+            bagBlock = null
+        }
+
+        meta = timeText(columnWidth, Int.MAX_VALUE)
+        metaY = currentY
+
+        val totalNeeded = currentY + (meta?.height ?: 0) + px(10f)
+        if (visualHeightPx < totalNeeded) visualHeightPx = totalNeeded
+
         duration = if (reservePx > 0) {
             val size = when {
                 height < 32f -> 11f
@@ -268,18 +284,15 @@ internal class TimeBlockView(
                 durationX = width - px(8f) - it.width
                 durationY = Math.round((visualHeightPx - it.height) / 2f)
             } else null
-        } else {
-            null
-        }
+        } else null
     }
 
     private fun timeText(width: Int, height: Int): TextBlock {
         metaStart = displayedStartMinutes
-        val small = visualHeight < 64f
         return textBlock(
             TimeFormatter.range(metaStart, displayedDurationMinutes),
-            context.tilePaint(if (small) 10f else 12f, 400),
-            context.sp(if (small) 12f else 16f),
+            context.tilePaint(10.5f, 400),
+            context.sp(13f),
             width,
             maxLines = 1,
             ellipsis = true,
@@ -292,19 +305,24 @@ internal class TimeBlockView(
         if (contentStale) layOutContent()
         if (metaStart != displayedStartMinutes) meta = meta?.let { timeText(it.width, it.height) }
         val active = phase == Moving || day.isLifted(block.id)
-        val ink = tileInkFor(host.palette)
+
+        // متن روی زمینه پاستیلی همواره رنگ زغالی خوانا و تیره دارد تا در شب و روز کنتراست عالی باشد
+        val ink = 0xFF181818.toInt()
+        val mutedInk = 0xFF3D3D3D.toInt()
+
         val w = width.toFloat()
         val h = visualHeightPx.toFloat()
         canvas.save()
         canvas.translate(0f, visualOffsetPx.toFloat())
         val radius = min((if (displayedDurationMinutes <= QuickResizeMaxDurationMinutes) 13f else 16f) * density, min(w, h) / 2f)
-        
-        val trio = getPastelTrio(block.startMinutes)
+
+        // گرادیان ۳ پارت پاستیلی محو و متغیر
+        val trio = getPastelTrio(block.startMinutes, block.id)
         TilePaint.style = Paint.Style.FILL
         TilePaint.shader = android.graphics.LinearGradient(
-            0f, 0f, w, h,
+            0f, 0f, 0f, h,
             trio,
-            floatArrayOf(0.0f, 0.5f, 1.0f),
+            floatArrayOf(0.0f, 0.50f, 1.0f),
             android.graphics.Shader.TileMode.CLAMP
         )
         canvas.drawRoundRect(0f, 0f, w, h, radius, radius, TilePaint)
@@ -313,25 +331,11 @@ internal class TimeBlockView(
         val follow = titleOffset()
         followOffset = follow
         title?.draw(canvas, titleX.toFloat(), (titleY + follow).toFloat(), ink)
-
-        // کدهای جدید ADHD برای نمایش لوکیشن و کیف وسایل
-        val loc = block.locationTag()
-        val bag = block.bagTag()
-        var badgeY = (titleY + follow + (title?.height ?: 0) + px(4f)).toFloat()
-
-        if (loc != null && visualHeightPx > px(45f)) {
-            val locPaint = context.tilePaint(11f, 500).apply { color = ink }
-            canvas.drawText("📍 $loc", titleX.toFloat(), badgeY + px(10f), locPaint)
-            badgeY += px(16f)
-        }
-
-        if (bag != null && visualHeightPx > px(60f)) {
-            val bagPaint = context.tilePaint(11f, 500).apply { color = ink }
-            canvas.drawText("🎒 $bag", titleX.toFloat(), badgeY + px(10f), bagPaint)
-        }
-
-        meta?.draw(canvas, titleX.toFloat(), (metaY + follow).toFloat(), ink)
+        locBlock?.draw(canvas, titleX.toFloat(), (locY + follow).toFloat(), ink)
+        bagBlock?.draw(canvas, titleX.toFloat(), (bagY + follow).toFloat(), ink)
+        meta?.draw(canvas, titleX.toFloat(), (metaY + follow).toFloat(), mutedInk)
         duration?.draw(canvas, durationX.toFloat(), durationY.toFloat(), ink)
+
         val handleWidth = ResizeHandleWidth * density
         val handleHeight = ResizeHandleHeight * density
         val handleLeft = (w - handleWidth) / 2f
@@ -345,7 +349,7 @@ internal class TimeBlockView(
         val half = stroke / 2
         TilePaint.style = Paint.Style.STROKE
         TilePaint.strokeWidth = stroke
-        TilePaint.color = withAlpha(ink, 0.30f)
+        TilePaint.color = withAlpha(ink, 0.20f)
         canvas.drawRoundRect(half, half, w - half, h - half, max(radius - half, 0f), max(radius - half, 0f), TilePaint)
         canvas.restore()
     }
@@ -372,6 +376,10 @@ internal class TimeBlockView(
     private var autoScroll: EdgeAutoScroll? = null
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (isTimelineLocked) {
+            if (event.actionMasked == MotionEvent.ACTION_UP) host.onBlockTap(block.id)
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> begin(event)
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> finish(cancelled = true)
