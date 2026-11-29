@@ -306,8 +306,8 @@ internal class TimeBlockView(
         if (metaStart != displayedStartMinutes) meta = meta?.let { timeText(it.width, it.height) }
         val active = phase == Moving || day.isLifted(block.id)
 
-        // متن روی زمینه پاستیلی همواره رنگ زغالی خوانا و تیره دارد تا در شب و روز کنتراست عالی باشد
-        val ink = 0xFF181818.toInt()
+        // رنگ متن زغالی تیره ثابت برای ایجاد کنتراست شفاف روی رنگ‌های پاستیلی در تم شب و روز
+        val ink = 0xFF141414.toInt()
         val mutedInk = 0xFF3D3D3D.toInt()
 
         val w = width.toFloat()
@@ -316,7 +316,7 @@ internal class TimeBlockView(
         canvas.translate(0f, visualOffsetPx.toFloat())
         val radius = min((if (displayedDurationMinutes <= QuickResizeMaxDurationMinutes) 13f else 16f) * density, min(w, h) / 2f)
 
-        // گرادیان ۳ پارت پاستیلی محو و متغیر
+        // ترکیب ۳ پارت پاستیلی محو و متغیر با زاویه زمان و شناسه
         val trio = getPastelTrio(block.startMinutes, block.id)
         TilePaint.style = Paint.Style.FILL
         TilePaint.shader = android.graphics.LinearGradient(
