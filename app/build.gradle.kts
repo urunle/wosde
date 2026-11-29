@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.privateplanner"
-    compileSdk = 35
+    compileSdk = 36
     testBuildType = "instrumentedTest"
 
     val releaseStoreFile = providers.environmentVariable("DAYTILE_RELEASE_STORE_FILE").orNull
@@ -18,11 +18,10 @@ android {
     defaultConfig {
         applicationId = "com.privateplanner"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 18
         versionName = "1.6.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        resourceConfigurations += setOf("en")
     }
 
     signingConfigs {
@@ -61,11 +60,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
     buildFeatures {
         buildConfig = true
     }
 
     androidResources {
+        localeFilters += setOf("en")
         noCompress += "flac"
     }
 
@@ -86,6 +90,10 @@ android {
             )
         }
     }
+}
+
+dependencyLocking {
+    lockAllConfigurations()
 }
 
 dependencies {
