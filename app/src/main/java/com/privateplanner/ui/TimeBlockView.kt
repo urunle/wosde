@@ -382,6 +382,9 @@ internal class TimeBlockView(
         )
     }
 
+    private val clipPath = android.graphics.Path()
+    private val clipRect = android.graphics.RectF()
+
     override fun onDraw(canvas: Canvas) {
         if (contentStale) layOutContent()
         if (metaStart != displayedStartMinutes) meta = meta?.let { timeText(it.width, Unbounded, metaScale) }
@@ -396,28 +399,76 @@ internal class TimeBlockView(
         canvas.translate(0f, visualOffsetPx.toFloat())
         val radius = min((if (displayedDurationMinutes <= QuickResizeMaxDurationMinutes) 13f else 16f) * density, min(w, h) / 2f)
 
-        // انیمیشن Flow نرم و زنده برای جریان ۳ رنگ پاستیلی درون هر باکس
-        val nowMs = SystemClock.uptimeMillis()
-        val cycle = ((nowMs + block.id * 1300L) % 6500L) / 6500.0
-        val angle = cycle * 2.0 * Math.PI
-        val flowY = (sin(angle) * h * 0.22).toFloat()
-        val flowX = (cos(angle) * w * 0.16).toFloat()
-
         val trio = getPastelTrio(block.startMinutes, block.id)
 
-        // ریست کامل قلم برای جلوگیری از بی‌رنگ شدن (رفع باگ شفافیت 20%)
+        // پیدا کردن ارتفاع دقیق هر سه بخش متن (عنوان، لوکیشن، لوازم)
+        val safeH = max(h, 1f)
+        val y1 = titleY + (title?.height ?: 0) / 2f
+        val y2 = locBlock?.let { locY + it.height / 2f } ?: (h * 0.50f)
+        val y3 = bagBlock?.let { bagY + it.height / 2f } ?: (h * 0.85f)
+
+        val stop1 = (y1 / safeH).coerceIn(0.08f, 0.34f)
+        val stop2 = (y2 / safeH).coerceIn(stop1 + 0.16f, 0.68f)
+        val stop3 = (y3 / safeH).coerceIn(stop2 + 0.16f, 0.94f)
+
+        // چرخه بسیار نرم و آرام برای حرکت مواج رنگ‌ها
+        val nowMs = SystemClock.uptimeMillis()
+        val t = (((nowMs + block.id * 1700L) % 9000L) / 9000.0) * 2.0 * Math.PI
+
+        clipPath.reset()
+        clipRect.set(0f, 0f, w, h)
+        clipPath.addRoundRect(clipRect, radius, radius, android.graphics.Path.Direction.CW)
+
+        canvas.save()
+        canvas.clipPath(clipPath)
+
+        // لایه پایه: گرادیان عمودی کاملاً محو و منطبق بر سه بخش متن
         TilePaint.reset()
         TilePaint.isAntiAlias = true
         TilePaint.style = Paint.Style.FILL
         TilePaint.alpha = 255
         TilePaint.shader = android.graphics.LinearGradient(
-            -flowX, -flowY,
-            w * 0.30f + flowX, h + flowY,
+            0f, 0f, 0f, safeH,
             trio,
-            floatArrayOf(0.0f, 0.50f, 1.0f),
-            android.graphics.Shader.TileMode.MIRROR
+            floatArrayOf(stop1, stop2, stop3),
+            android.graphics.Shader.TileMode.CLAMP
         )
-        canvas.drawRoundRect(0f, 0f, w, h, radius, radius, TilePaint)
+        canvas.drawRect(0f, 0f, w, h, TilePaint)
+
+        // لایه مواج (Mesh Flow): سه هاله بسیار نرم که مرز رنگ‌ها را مواج و بدون خط می‌کنند
+        val blobR = max(max(w * 0.68f, h * 0.72f), 1f)
+
+        val bx1 = w * (0.30f + 0.28f * sin(t).toFloat())
+        val by1 = y1 + h * 0.08f * cos(t * 1.2).toFloat()
+        TilePaint.shader = android.graphics.RadialGradient(
+            bx1, by1, blobR,
+            intArrayOf(withAlpha(trio[0], 0.85f), withAlpha(trio[0], 0.35f), withAlpha(trio[0], 0f)),
+            floatArrayOf(0f, 0.55f, 1f),
+            android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, TilePaint)
+
+        val bx2 = w * (0.70f - 0.30f * sin(t + 1.9).toFloat())
+        val by2 = y2 + h * 0.10f * sin(t * 1.1).toFloat()
+        TilePaint.shader = android.graphics.RadialGradient(
+            bx2, by2, blobR,
+            intArrayOf(withAlpha(trio[1], 0.85f), withAlpha(trio[1], 0.35f), withAlpha(trio[1], 0f)),
+            floatArrayOf(0f, 0.55f, 1f),
+            android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, TilePaint)
+
+        val bx3 = w * (0.45f + 0.30f * cos(t + 3.4).toFloat())
+        val by3 = y3 + h * 0.08f * cos(t * 0.9).toFloat()
+        TilePaint.shader = android.graphics.RadialGradient(
+            bx3, by3, blobR,
+            intArrayOf(withAlpha(trio[2], 0.85f), withAlpha(trio[2], 0.35f), withAlpha(trio[2], 0f)),
+            floatArrayOf(0f, 0.55f, 1f),
+            android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, TilePaint)
+
+        canvas.restore()
         TilePaint.shader = null
 
         val follow = titleOffset()
