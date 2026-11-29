@@ -45,9 +45,8 @@ internal fun getPastelTrio(startMinutes: Int, id: Long = 0L): IntArray {
     }
 
     // پارت ۱ (عنوان)، پارت ۲ (لوکیشن)، پارت ۳ (لوازم) با اختلاف رنگ مشهود و ترکیب نرم
-    val c1 = hslToArgb(baseHue, 0.72f, 0.78f)
-    val c2 = hslToArgb(baseHue + 65f, 0.68f, 0.80f)
-    val c3 = hslToArgb(baseHue + 135f, 0.70f, 0.76f)
-
+    val c1 = hslToArgb(baseHue, 0.70f, 0.80f)
+    val c2 = hslToArgb(baseHue + 48f, 0.68f, 0.82f)
+    val c3 = hslToArgb(baseHue + 98f, 0.70f, 0.78f)
     return intArrayOf(c1, c2, c3)
 }
