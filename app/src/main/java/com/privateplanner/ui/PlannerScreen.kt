@@ -1285,14 +1285,29 @@ internal open class PlannerScreen(
                     (textTop + first.height).toFloat(), colours.PrimaryText
                 )
             }
-            if (pressColour != colours.PrimaryText) {
+           if (pressColour != colours.PrimaryText) {
                 pressColour = colours.PrimaryText
                 press.setColor(rippleColour(pressColour))
             }
             press.draw(canvas)
+
+            // دکمه قفل جذاب بالای صفحه
+            val lockPaint = context.textPaint(14f, 600).apply { color = colours.PrimaryText }
+            val lockIcon = if (com.privateplanner.domain.isTimelineLocked) "🔒" else "🔓"
+            canvas.drawText(lockIcon, width - context.px(36f).toFloat(), statusTop + context.px(22f).toFloat(), lockPaint)
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
+            // تاگل کردن قفل با لمس آیکون بالای صفحه سمت راست
+            if (event.x >= width - context.px(54f) && event.y <= contentHeight) {
+                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    com.privateplanner.domain.isTimelineLocked = !com.privateplanner.domain.isTimelineLocked
+                    invalidate()
+                    day.invalidate()
+                    haptic(HapticFeedbackConstants.LONG_PRESS)
+                }
+                return true
+            }
             if (event.actionMasked == MotionEvent.ACTION_DOWN && !button.contains(event.x.toInt(), event.y.toInt())) return false
             return super.onTouchEvent(event)
         }
