@@ -31,6 +31,16 @@ import kotlin.math.min
 private const val DurationVisibleMinWidthDp = 112f
 private const val DurationMaxReserveFraction = 0.34f
 
+internal fun compositedTileBackground(background: Int, palette: PlannerPalette, active: Boolean): Int =
+    compositeOver(withAlpha(background, if (palette.LightBackground) {
+        if (active) 0.70f else 0.86f
+    } else {
+        if (active) 0.55f else 0.65f
+    }), palette.Paper)
+
+internal fun tileInkFor(palette: PlannerPalette): Int =
+    if (palette.LightBackground) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+
 internal fun durationReserveDp(
     tileWidthDp: Float,
     fontScale: Float
@@ -306,7 +316,6 @@ internal class TimeBlockView(
         if (metaStart != displayedStartMinutes) meta = meta?.let { timeText(it.width, it.height) }
         val active = phase == Moving || day.isLifted(block.id)
 
-        // متن همواره رنگ زغالی تیره و بسیار خوانا دارد تا روی زمینه‌های پاستیلی محو نشود
         val ink = 0xFF141414.toInt()
         val mutedInk = 0xFF3D3D3D.toInt()
 
@@ -316,8 +325,7 @@ internal class TimeBlockView(
         canvas.translate(0f, visualOffsetPx.toFloat())
         val radius = min((if (displayedDurationMinutes <= QuickResizeMaxDurationMinutes) 13f else 16f) * density, min(w, h) / 2f)
 
-        // گرادیان سه‌رنگ پاستیلی تفکیک‌شده متناسب با دقیقه و شناسه
-        val trio = getPastelTrio(block.startMinutes)
+        val trio = getPastelTrio(block.startMinutes, block.id)
         TilePaint.style = Paint.Style.FILL
         TilePaint.shader = android.graphics.LinearGradient(
             0f, 0f, 0f, h,
@@ -336,7 +344,6 @@ internal class TimeBlockView(
         meta?.draw(canvas, titleX.toFloat(), (metaY + follow).toFloat(), mutedInk)
         duration?.draw(canvas, durationX.toFloat(), durationY.toFloat(), ink)
 
-        // نمایش آیکون قفل شیک در صورتی که تایم‌لاین قفل باشد
         if (isTimelineLocked) {
             val lockPaint = context.tilePaint(9f, 600).apply { color = mutedInk }
             canvas.drawText("🔒", w - px(22f).toFloat(), px(14f).toFloat(), lockPaint)
