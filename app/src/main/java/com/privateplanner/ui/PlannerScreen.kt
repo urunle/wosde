@@ -1290,6 +1290,22 @@ internal open class PlannerScreen(
                 press.setColor(rippleColour(pressColour))
             }
             press.draw(canvas)
+
+            // دکمه قفل جذاب بالای صفحه خارج از تایم‌لاین
+            val lockPaint = context.textPaint(14f, 600).apply { color = colours.PrimaryText }
+            val lockIcon = if (com.privateplanner.domain.isTimelineLocked) "🔒" else "🔓"
+            canvas.drawText(lockIcon, width - context.px(34f).toFloat(), statusTop + context.px(22f).toFloat(), lockPaint)
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_UP && event.x >= width - context.px(50f)) {
+                com.privateplanner.domain.isTimelineLocked = !com.privateplanner.domain.isTimelineLocked
+                invalidate()
+                haptic(HapticFeedbackConstants.LONG_PRESS)
+                return true
+            }
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && !button.contains(event.x.toInt(), event.y.toInt())) return false
+            return super.onTouchEvent(event)
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
