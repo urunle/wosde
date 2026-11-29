@@ -568,7 +568,7 @@ internal open class PlannerScreen(
         frame.setPadding(0, 0, 0, if (imeBottom > 0) context.px(8f) else navigationBottom)
     }
 
-    override fun dispatchDraw(canvas: Canvas) {
+     dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
         if (navigationButtons == 0) return
         navigationPaint.color = navigationBarColour(palette, dimmed = shownSheet != null)
@@ -587,7 +587,7 @@ internal open class PlannerScreen(
     private var swipeTime = 0L
     private var swipeSpeed = 0f
 
-    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+     onInterceptTouchEvent(event: MotionEvent): Boolean {
         if (shownSheet != null) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -620,7 +620,7 @@ internal open class PlannerScreen(
         return swiping
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
+     onTouchEvent(event: MotionEvent): Boolean {
         if (!swiping) return false
         val dx = event.x - swipeDownX
         val action = event.actionMasked
@@ -770,7 +770,7 @@ internal open class PlannerScreen(
     }
 
     // Quick away and slowing into place.
-    override fun doFrame(frameTimeNanos: Long) {
+     doFrame(frameTimeNanos: Long) {
         val left = 1f - min(max(frameTimeNanos - landNanos, 0L) / 1e6f / landMillis, 1f)
         slideAt = landTo + (landFrom - landTo) * left * left * left
         aimHeading(false)
@@ -806,7 +806,7 @@ internal open class PlannerScreen(
 
     // Every touch passes here first, whoever has claimed the gesture: a pinch is told by
     // the distance between two fingers, which no child is placed to see.
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+     dispatchTouchEvent(event: MotionEvent): Boolean {
         val action = event.actionMasked
         if (pinching) {
             if (action == MotionEvent.ACTION_MOVE && pinchSpan > 0f && event.pointerCount >= 2) {
@@ -954,7 +954,7 @@ internal open class PlannerScreen(
         week.setFrame(weekDays.solidBottom, navigationBottom, height)
     }
 
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+     onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         placeWeek()
     }
@@ -984,7 +984,7 @@ internal open class PlannerScreen(
     )
 
     // Whole pixels now, the fraction carried to the next frame.
-    override fun scrollTimelineBy(delta: Float): Boolean {
+     scrollTimelineBy(delta: Float): Boolean {
         scrollRemainder += delta
         val whole = scrollRemainder.toInt()
         if (whole == 0) return false
@@ -1285,13 +1285,12 @@ internal open class PlannerScreen(
                     (textTop + first.height).toFloat(), colours.PrimaryText
                 )
             }
-            if (pressColour != colours.PrimaryText) {
+           if (pressColour != colours.PrimaryText) {
                 pressColour = colours.PrimaryText
                 press.setColor(rippleColour(pressColour))
             }
             press.draw(canvas)
 
-            // دکمه قفل جذاب بالای صفحه خارج از تایم‌لاین
             val lockPaint = context.textPaint(14f, 600).apply { color = colours.PrimaryText }
             val lockIcon = if (com.privateplanner.domain.isTimelineLocked) "🔒" else "🔓"
             canvas.drawText(lockIcon, width - context.px(34f).toFloat(), statusTop + context.px(22f).toFloat(), lockPaint)
